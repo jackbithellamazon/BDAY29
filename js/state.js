@@ -48,7 +48,7 @@ function awardPool(p, from) {
 }
 // collect-a-bonus: every 3 small coupons she owns unlocks a bonus BIG coupon (she keeps everything)
 function checkCollect() {
-  const due = Math.floor(S.prizes.filter(x => x.size === 'small').length / 3);
+  const CE = (G.coupons && G.coupons.collectEvery) || 3, due = Math.floor(S.prizes.filter(x => x.size === 'small').length / CE);   // Jack 30 Nov: fewer bonus coupons
   S.collected ||= 0;
   while (S.collected < due) {
     S.collected++; const big = pickPool(q => q.size === 'big'); if (!big) return;

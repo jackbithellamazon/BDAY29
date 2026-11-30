@@ -432,9 +432,9 @@ function gMatch3(t, g, done, ctx) {
   const PZ = [...POOL().filter(p => okP(p) && !(window.SHOW_MODE && p.spicy)), { e: '🌿', l: 'JACKPOT', jackpot: true }], JP = PZ.length - 1;
   const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
   const makeCard = winIdx => { for (let tries = 0; tries < 3000; tries++) { const c = Array.from({ length: 9 }, () => rnd(PZ.length)); let line = null; if (winIdx != null) { line = LINES[rnd(LINES.length)]; line.forEach(i => c[i] = winIdx); } const found = LINES.filter(l => c[l[0]] === c[l[1]] && c[l[1]] === c[l[2]]); if ((winIdx == null && !found.length) || (winIdx != null && found.length === 1)) return { c, line }; } return { c: [0,1,2,3,4,5,6,7,0], line: null }; };
-  // ~40% per card; on her FIRST play the last card always wins if nothing has (birthday rule). Replays: no guarantee.
-  const cards = t.cards || 3, plan = [], sure = rnd(cards);   // one random card is a sure win (not always the last!), the others are 30% each
-  for (let k = 0; k < cards; k++) { const win = k === sure || rnd(100) < 30; plan.push(makeCard(win ? (rnd(100) < 6 ? JP : PZ.indexOf(pickPool(p => okP(p) && !(p.money > 0)))) : null)); }
+  // FIRST play: one random card is a sure win (birthday rule), the others 30%. Replays (Jack, 30 Nov: "wins way too often"): no guarantee, 18% a card, fully random.
+  const cards = t.cards || 3, plan = [], sure = ctx ? -1 : rnd(cards);
+  for (let k = 0; k < cards; k++) { const win = k === sure || rnd(100) < (ctx ? 18 : 30); plan.push(makeCard(win ? (rnd(100) < 6 ? JP : PZ.indexOf(pickPool(p => okP(p) && !(p.money > 0)))) : null)); }
   let k = 0; const won = [];
   const show = () => {
     if (k >= plan.length) return finish();
@@ -717,14 +717,14 @@ function gCasino(t, g, close) {
   let stake = 0, inGo = false, leave = null;
   const sheet = g.closest('.sheet'); if (sheet) sheet._leave = () => { if (inGo && leave) leave(); };
   const top = h(`<div class="cbar"><div><span class="small muted">YOUR POT</span><b class="cpot"></b></div><div style="text-align:right"><span class="small muted">CASINO SO FAR</span><b class="cnet"></b></div></div>`);
-  const pick = h(`<div class="card"><b>Pick your bet</b><div class="small muted" style="margin:2px 0 8px">Max £10 a go. Anything you lose here isn't gone: it goes back into the other games for you to win back. 😉</div><div class="cchips"></div><button class="btn block" data-a="go" disabled style="margin-top:12px">Choose a bet</button></div>`);
+  const pick = h(`<div class="card"><b>Pick your bet</b><div class="small muted" style="margin:2px 0 8px">Max £10 a go. Pairs, cups, envelopes, cards… loads of ways to win 🍀</div><div class="cchips"></div><button class="btn block" data-a="go" disabled style="margin-top:12px">Choose a bet</button></div>`);
   const area = h('<div class="carea"></div>');
   g.append(top, pick, area);
   const refresh = () => {
     const n = (S.casino && S.casino.net) || 0;
     top.querySelector('.cpot').textContent = money(earned());
-    top.querySelector('.cnet').textContent = (n > 0 ? '+' : n < 0 ? '−' : '') + money(Math.abs(n));
-    top.querySelector('.cnet').style.color = n > 0 ? 'var(--sage-3)' : n < 0 ? 'var(--red)' : '';
+    top.querySelector('.cnet').textContent = n > 0 ? '+' + money(n) : n < 0 ? 'Win it back! 🍀' : money(0);
+    top.querySelector('.cnet').style.color = n > 0 ? 'var(--sage-3)' : '';
     const cc = pick.querySelector('.cchips'); cc.innerHTML = '';
     (t.chips || CHIPS).forEach(v => { const b = h(`<button class="cchip ${stake === v ? 'on' : ''}">£${v}</button>`); b.disabled = v > earned(); b.onclick = () => { stake = v; buzz(6); refresh(); }; cc.appendChild(b); });
     if (stake > earned()) stake = 0;
@@ -745,7 +745,11 @@ function gCasino(t, g, close) {
       const paid = casinoEnd(t, stake, payout, what), d = paid - stake;
       if (d > 0) { confetti(d >= stake * 3 ? 160 : 80); buzz([20, 40, 20]); } else if (d < 0) buzz([40, 30, 40]);
       if (!sheet || !sheet.isConnected) return;
-      again(`${extra ? `<div style="margin-bottom:8px">${extra}</div>` : ''}${d > 0 ? `<div class="won">+${money(d)}</div><p style="margin:0">You turned £${stake} into ${money(paid)}! 🤑</p>` : d === 0 ? `<b>Stake back, no harm done 😅</b>` : `<div class="lost">−${money(-d)}</div><p style="margin:0" class="muted">${extra && extra.includes('🎟️') ? 'Swapped for a coupon. Worth it? 😏' : paid > 0 ? `You got ${money(paid)} back.` : 'Jack takes it. 😈'}</p>`}`, d > 0);
+      const L = (S.casino && S.casino.log) || [], streak = (() => { let n = 0; for (const x of L) { if (x.paid > x.stake) n++; else break; } return n; })();   // log is newest first
+      const big = paid >= stake * 2.5 ? `<div style="font-size:30px;font-weight:900;letter-spacing:.04em;margin:0 0 6px;animation:pop .5s">💥 BIG WIN! 💥</div>` : '';
+      const hot = d > 0 && streak >= 2 ? `<div class="small" style="font-weight:800;margin-top:6px">🔥 ${streak} wins in a row! You're on a roll!</div>` : '';
+      if (paid >= stake * 2.5) { setTimeout(() => confetti(200), 350); buzz([30, 40, 30, 40, 60]); }
+      again(`${extra ? `<div style="margin-bottom:8px">${extra}</div>` : ''}${d > 0 ? `${big}<div class="won">+${money(d)}</div><p style="margin:0">You turned £${stake} into ${money(paid)}! 🤑</p>${hot}` : d === 0 ? `<b>Stake back, no harm done 😅</b>` : `<div class="lost">−${money(-d)}</div><p style="margin:0" class="muted">${extra && extra.includes('🎟️') ? 'Swapped for a coupon. Worth it? 😏' : paid > 0 ? `You got ${money(paid)} back.` : 'Jack takes it. 😈'}</p>`}`, d > 0);
     }, fn => { leave = fn; });
   };
   refresh();
@@ -791,15 +795,15 @@ function cHilo(t, a, stake, end, onLeave) {
   let v = 1 + rnd(13), su = rnd(4), mult = 1, calls = 0;
   onLeave(() => end(stake * mult, calls ? `left the table, banked ×${Math.round(mult * 100) / 100}` : 'left before playing (stake back)'));
   const card = (x, s) => `<div class="hcard ${s < 2 ? 'red' : ''}"><b>${NM[x]}</b><span>${SU[s]}</span></div>`;
-  const odds = up => { const p = (up ? 13 - v : v - 1) / 13; return p ? Math.round((t.factor || 0.95) / p * 100) / 100 : 0; };
+  const odds = up => { const p = (up ? 13 - v : v - 1) / 12; return p ? Math.round((t.factor || 0.95) / p * 100) / 100 : 0; };
   const draw = (prev) => {
     const hi = odds(true), lo = odds(false), cash = half(stake * mult);
-    a.innerHTML = `<div class="card center"><div class="hrow">${prev || ''}${card(v, su)}</div><div class="small muted" style="margin:8px 0 2px">ON THE LINE</div><div class="won" style="margin:0">${money(cash)}</div><p class="small muted" style="margin:4px 0 10px">Will the next card be higher or lower? Same card = Jack wins.</p><div class="row" style="gap:8px"><button class="btn" style="flex:1" data-u="1" ${hi ? '' : 'disabled'}>⬆️ Higher<br><small>×${hi || '–'}</small></button><button class="btn" style="flex:1" data-u="0" ${lo ? '' : 'disabled'}>⬇️ Lower<br><small>×${lo || '–'}</small></button></div>${calls ? `<button class="btn ghost block" style="margin-top:8px" data-a="bank">Bank ${money(cash)} 💰</button>` : ''}</div>`;
+    a.innerHTML = `<div class="card center"><div class="hrow">${prev || ''}${card(v, su)}</div><div class="small muted" style="margin:8px 0 2px">ON THE LINE</div><div class="won" style="margin:0">${money(cash)}</div><p class="small muted" style="margin:4px 0 10px">Will the next card be higher or lower? No ties: it's always one or the other! 🃏</p><div class="row" style="gap:8px"><button class="btn" style="flex:1" data-u="1" ${hi ? '' : 'disabled'}>⬆️ Higher<br><small>×${hi || '–'}${hi ? ` → ${money(half(stake * mult * hi))}` : ''}</small></button><button class="btn" style="flex:1" data-u="0" ${lo ? '' : 'disabled'}>⬇️ Lower<br><small>×${lo || '–'}${lo ? ` → ${money(half(stake * mult * lo))}` : ''}</small></button></div>${calls ? `<button class="btn ghost block" style="margin-top:8px" data-a="bank">Bank ${money(cash)} 💰</button>` : ''}</div>`;
     a.querySelectorAll('[data-u]').forEach(b => b.onclick = () => go(b.dataset.u === '1'));
     const bk = a.querySelector('[data-a=bank]'); if (bk) bk.onclick = () => end(stake * mult, `banked after ${calls} right call${calls === 1 ? '' : 's'} (×${Math.round(mult * 100) / 100})`);
   };
   const go = up => {
-    const m = odds(up), n = 1 + rnd(13), ns = rnd(4), ok = up ? n > v : n < v, prev = card(v, su), ov = v;
+    const m = odds(up), n = (() => { let x; do { x = 1 + rnd(13); } while (x === v); return x; })(), ns = rnd(4), ok = up ? n > v : n < v, prev = card(v, su), ov = v;
     v = n; su = ns; buzz(8);
     if (!ok) return end(stake * (t.consolation || 0), `wrong call on card ${calls + 2}`, `<div class="hrow">${prev}${card(n, ns)}</div><div style="margin-top:6px">${n === ov ? 'Same card. Jack wins! 😈' : 'Wrong call!'}</div>`);
     mult *= m; calls++;
@@ -827,8 +831,9 @@ function cSlots(t, a, stake, end, onLeave) {
     let stopped = 0; buzz(8);
     const spin = setInterval(() => els.slice(stopped).forEach(e => e.textContent = SY[rnd(SY.length)]), 90);
     setTimeout(() => { stopped = 1; els[0].textContent = reels[0]; buzz(6); }, 900);
-    setTimeout(() => { stopped = 2; els[1].textContent = reels[1]; buzz(6); }, 1400);
-    setTimeout(() => { clearInterval(spin); land(); }, 1950);
+    const tease = reels[0] === reels[1];   // two the same… hold your breath
+    setTimeout(() => { stopped = 2; els[1].textContent = reels[1]; buzz(6); if (tease) { els[2].parentNode.style.boxShadow = '0 0 0 3px gold'; b.textContent = '👀 Come on…'; } }, 1400);
+    setTimeout(() => { clearInterval(spin); land(); }, tease ? 3000 : 1950);
   };
 }
 // --- paid scratchcard: the result is drawn first (from the card's prize table), then the card is built to show it.

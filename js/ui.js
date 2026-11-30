@@ -115,7 +115,7 @@ function renderHome(w) {
   SECT.forEach(([k, em, name, desc], i) => {
     const ts = tasks.filter(t => t.cat === k); if (!ts.length) return;
     const dn = ts.filter(t => S.done[t.id]).length, all = dn === ts.length && k !== 'casino', got = ts.reduce((x, t) => x + won(t), 0);
-    if (k === 'casino') { const cn = (S.casino && S.casino.net) || 0; const b = h(`<button class="sec2 sc-casino"><span class="sem2">${em}</span><b>${esc(name)}</b><span class="sdesc">${esc(desc)}</span><span class="sfoot"><span class="sgot ${cn < 0 ? 'neg' : cn ? '' : 'muted'}">${S.casino && S.casino.goes ? `${cn >= 0 ? '+' : '−'}${money(Math.abs(cn))} so far` : `${ts.length} games`}</span></span></button>`); b.onclick = () => { cat = k; buzz(6); render(); scrollTo(0, 0); }; grid.appendChild(b); return; }
+    if (k === 'casino') { const cn = (S.casino && S.casino.net) || 0; const b = h(`<button class="sec2 sc-casino"><span class="sem2">${em}</span><b>${esc(name)}</b><span class="sdesc">${esc(desc)}</span><span class="sfoot"><span class="sgot ${cn > 0 ? '' : 'muted'}">${cn > 0 ? `+${money(cn)} so far 🤑` : S.casino && S.casino.goes ? '🍀 Feeling lucky?' : `${ts.length} games`}</span></span></button>`); b.onclick = () => { cat = k; buzz(6); render(); scrollTo(0, 0); }; grid.appendChild(b); return; }
     const b = h(`<button class="sec2 sc-${k} ${all ? 'done' : ''}"><span class="sem2">${em}</span><b>${esc(name)}</b><span class="sdesc">${esc(desc)}</span><span class="sfoot"><span class="ring" style="--p:${dn / ts.length * 100}"><i>${all ? '✓' : dn + '/' + ts.length}</i></span>${got ? `<span class="sgot">+${money(got)}</span>` : `<span class="sgot muted">${ts.length} to do</span>`}</span></button>`);
     b.onclick = () => { cat = k; buzz(6); render(); scrollTo(0, 0); }; grid.appendChild(b);
   });
@@ -181,10 +181,11 @@ function complete(t, frac, detail, close) {
   if (t.pref) S.prefs[t.id] = { q: t.q || t.title, tag: t.tag || 'style', answer: detail.raw ?? '', parts: detail.parts, skipped: !!detail.skipped, at: new Date().toISOString() };
   // 🎁 bonus coupons: one every 10 challenges, and a BIG one for finishing a whole section
   if (first && !t.casino) {
-    const nDone = doneCount(); if (S.ms == null) S.ms = Math.floor((nDone - 1) / 10);
-    if (Math.floor(nDone / 10) > S.ms) { S.ms = Math.floor(nDone / 10); const got = awardPool(pickPool(q => !q.money && !q.forfeit && !q.lose && !q.again), `${S.ms * 10} challenges done 🎉`); if (got) gotPrize = (gotPrize ? gotPrize + ' + ' : '') + `🎉 ${S.ms * 10} challenges bonus: ${got}`; }
+    const CR = G.coupons || {}, EV = CR.milestoneEvery || 10, nDone = doneCount(), mk = EV === 10 ? 'ms' : 'ms' + EV;   // Jack 30 Nov: fewer bonus coupons (content game.coupons)
+    if (S[mk] == null) S[mk] = Math.floor((nDone - 1) / EV);
+    if (Math.floor(nDone / EV) > S[mk]) { S[mk] = Math.floor(nDone / EV); const got = awardPool(pickPool(q => !q.money && !q.forfeit && !q.lose && !q.again && (!CR.milestoneSmall || q.size === 'small')), `${S[mk] * EV} challenges done 🎉`); if (got) gotPrize = (gotPrize ? gotPrize + ' + ' : '') + `🎉 ${S[mk] * EV} challenges bonus: ${got}`; }
     S.secDone ||= {};
-    if (!S.secDone[t.cat] && scored().filter(x => x.cat === t.cat).every(x => S.done[x.id])) { S.secDone[t.cat] = Date.now(); const got = awardPool(pickPool(q => q.size === 'big' && !q.money && !q.forfeit && !q.lose && !q.again), `Section complete: ${CATS[t.cat] || t.cat}`); if (got) { gotPrize = (gotPrize ? gotPrize + ' + ' : '') + `🏆 Section complete bonus: ${got}`; discord(`🏆 **${C.name}** finished the whole ${CATS[t.cat] || t.cat} section! Bonus coupon: **${got}**`); } }
+    if (!S.secDone[t.cat] && scored().filter(x => x.cat === t.cat).every(x => S.done[x.id])) { S.secDone[t.cat] = Date.now(); const got = rnd(100) < (CR.sectionChance ?? 100) ? awardPool(pickPool(q => q.size === (CR.sectionSize || 'big') && !q.money && !q.forfeit && !q.lose && !q.again), `Section complete: ${CATS[t.cat] || t.cat}`) : null; if (got) { gotPrize = (gotPrize ? gotPrize + ' + ' : '') + `🏆 Section complete bonus: ${got}`; discord(`🏆 **${C.name}** finished the whole ${CATS[t.cat] || t.cat} section! Bonus coupon: **${got}**`); } }
   }
   save();
   const amt = Math.floor((t.amount || 0) * frac * 2) / 2;
