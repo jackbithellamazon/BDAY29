@@ -17,7 +17,21 @@ function tick() {
 
 
 /* ---------- shell ---------- */
+function lastDayNudge() {
+  if (!lastDay() || window.JACK_MODE || document.querySelector('.modal,.sheet,.intro') || !S.opened) return;
+  const k = 'ld-' + new Date().toDateString(); if (S.nudged === k) return;
+  const ts = live().filter(t => ['scratch-start', 'scratch-gold', 'wheel-jack', 'wheel'].includes(t.id) && !t.draft && (!S.done[t.id] || playsLeft(t)));
+  if (!ts.length) return;
+  S.nudged = k; save();
+  const goes = ts.reduce((a, t) => a + (!S.done[t.id] ? (t.replay && t.replay.max ? t.replay.max + LAST_EXTRA : 1) : t.replay.max ? playsLeft(t) : 0), 0);
+  const m = h(`<div class="modal"><div class="card center"><div style="font-size:46px">🍀</div><h2 style="margin:6px 0">Last day bonus!</h2><p class="muted" style="margin:0 0 6px">You've got <b>${goes} free scratchcards and spins</b> waiting${ts.some(t => t.id === 'wheel') ? ', plus unlimited spins on the Birthday Wheel' : ''}. Prizes, coupons and surprises… use them before midnight!</p><div class="lcrow" style="margin:10px 0">${ts.map(t => `<button data-id="${t.id}"><span>${ico(t.emoji)}</span><b>${esc(t.title)}</b></button>`).join('')}</div><button class="btn ghost block" data-x>Later</button></div></div>`);
+  document.body.appendChild(m); confetti(90); buzz([20, 40, 20]);
+  m.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { m.remove(); openTask(ts.find(t => t.id === b.dataset.id)); });
+  m.querySelector('[data-x]').onclick = () => m.remove();
+}
 function render() {
+  if (!render._ld) { render._ld = 1; setTimeout(lastDayNudge, 1500); }
+  if (autoCashout()) setTimeout(() => { const m = h(`<div class="modal"><div class="card center"><div style="font-size:48px">⏰</div><h2 style="margin:6px 0">Time's up!</h2><p class="muted" style="margin:0 0 12px">The challenges have closed. Your pot is locked in. Now for the fun bit: planning the trip! 🎉</p><button class="btn block">Let's plan it ✈️</button></div></div>`); document.body.appendChild(m); confetti(160); m.querySelector('.btn').onclick = () => { m.remove(); tab = 'finale'; render(); scrollTo(0, 0); }; }, 300);
   const app = $('#app'); app.innerHTML = ''; document.body.classList.toggle('test', TEST);
   if (window.JACK_MODE) { const jb = h(`<div class="jackbar"><span>👀 Jack's view of Becki's game</span><button data-jr>🔄 Refresh</button><button data-jp>🧔‍♂️ Jack panel</button><button data-jt>🧪 Play as Becki (test mode, nothing saves)</button></div>`); jb.querySelector('[data-jt]').onclick = () => window.CLOUD.enterTest(); jb.querySelector('[data-jr]').onclick = () => window.CLOUD.refresh(); jb.querySelector('[data-jp]').onclick = () => jackCorner(true); app.appendChild(jb); }
   if (TEST) app.appendChild(h(`<div class="testbar">🔧 Jack's test mode: drafts shown${SEND ? ', posting to Discord' : ', nothing sent'} <button id="tReset">Reset</button><button id="tAll">Complete all</button></div>`));
@@ -45,8 +59,10 @@ function bigJar(w) {
   const pct = potPct();
   const el = h(`<div class="card potcard"><div class="jar gold big"><div class="liquid" data-h="${pct * 100}"></div><div class="jarq">£</div></div>
     <div style="flex:1"><div class="small muted" style="font-weight:700;letter-spacing:.06em">YOUR HOLIDAY POT</div><div class="serif" style="font-size:26px;margin:2px 0 4px">${money(earned())}</div>
-    <div class="potbar"><i style="width:${pct * 100}%"></i></div><div class="small muted">${doneCount()} of ${scored().length} challenges done</div></div></div>`);
+    <div class="potbar"><i style="width:${pct * 100}%"></i></div><div class="small muted">${doneCount()} of ${scored().length} challenges done</div>${deadline() && !S.autoCashed ? '<div class="countdown" data-cd></div>' : ''}</div></div>`);
   w.appendChild(el);
+  const cd = el.querySelector('[data-cd]');
+  if (cd) { const tick = () => { if (!cd.isConnected) return clearInterval(t); const ms = deadline() - Date.now(); if (ms <= 0 && !window.SHOW_MODE) { clearInterval(t); return render(); } cd.classList.toggle('urgent', ms < 864e5); if (ms < 864e5) { const hh = Math.floor(ms / 36e5), mm = Math.floor(ms % 36e5 / 6e4); cd.innerHTML = `<div class="lastday"><b>🚨 LAST DAY!</b><span class="ldclock">${hh}h ${String(mm).padStart(2, '0')}m</span><small>left to earn. Your pot locks at midnight, then it's trip time ✈️</small></div>`; } else cd.innerHTML = `⏳ <b>${leftTxt(Math.max(0, ms))}</b> left to earn · auto cash-out ${new Date(deadline()).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}`; }; const t = setInterval(tick, 20000); tick(); }
   requestAnimationFrame(() => setTimeout(() => el.querySelector('.liquid').style.height = pct * 100 + '%', 60));
 }
 
@@ -65,6 +81,7 @@ const SECT = [
 ];
 function lockBanner(w) {
   if (!S.locked) return;
+  if (timeUp()) { w.appendChild(h(`<div class="card lockban"><div class="row" style="gap:12px;align-items:flex-start"><span style="font-size:28px">⏰</span><div style="flex:1"><b>Time's up! Your pot is locked at ${money(earned())}</b><div class="small muted" style="margin-top:2px">The challenges closed on ${new Date(deadline()).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}. Head to Plan the trip ✈️</div></div></div></div>`)); return; }
   const b = h(`<div class="card lockban"><div class="row" style="gap:12px;align-items:flex-start"><span style="font-size:28px">🔒</span><div style="flex:1"><b>You cashed out with ${money(earned())}</b><div class="small muted" style="margin-top:2px">Challenges are locked while you plan. Need more budget? Reopen them and keep earning.</div></div></div><button class="btn ghost block" style="margin-top:10px">Reopen challenges to earn more</button></div>`);
   b.querySelector('.btn').onclick = () => { if (!confirm('Reopen the challenges? Your trip plan stays saved, and anything you win gets added to your pot.')) return; S.locked = false; save(); discord(`🔓 **${C.name}** reopened the challenges to earn more (pot ${money(earned())})`); render(); };
   w.appendChild(b);
@@ -81,10 +98,15 @@ function renderHome(w) {
     ts.forEach(t => {
       const d = S.done[t.id], wait = waiting(t), rw = ['done', 'reverse', 'code', 'qr', 'naughtynice'].includes(t.type), big = (t.amount || 0) >= 25;
       const b = h(`<button class="trow ${d ? 'done' : ''}"><span class="em">${ico(t.emoji)}</span><span class="tt"><b>${esc(t.title)}</b><span class="tags">${t.draft ? '<i class="tag dark">DRAFT</i>' : ''}${wait ? `<i class="tag">${esc(t.afterNote || '🔒 Unlocks after the others')}</i>` : ''}${rw ? '<i class="tag">🚶 Real world</i>' : ''}${d ? `<i class="tag gold">+${money(won(t))}</i>` : ''}${d && t.replay && playsLeft(t) ? `<i class="tag">🔁 ${t.replay.max ? `${playsLeft(t)} ${t.type === 'wheel' ? 'spins' : 'plays'} left` : 'Play again'}</i>` : ''}${t.optional ? '<i class="tag">Optional</i>' : ''}${t.spicy ? '<i class="tag spicy">🌶️ Spicy</i>' : ''}${t.pool ? (() => { const s = ((S.wl || {})[t.id] || []).length, L = t.pool.length - s; return L ? `<i class="tag">🔁 ${Math.ceil(L / (t.per || 10))} rounds left</i>` : '<i class="tag gold">All done ✓</i>'; })() : ''}${t.casino ? `<i class="tag gold">🎲 Bet ${t.chips ? '£' + t.chips.join(' or £') : '£1 to £10'}</i>` : ''}</span></span><span class="st">${d ? ((t.replay && playsLeft(t)) || (t.pool && ((S.wl || {})[t.id] || []).length < t.pool.length) ? '🔁' : '✓') : '›'}</span></button>`);
-      b.onclick = () => { if ((S.locked || wait) && !d) { b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400); return; } openTask(t); }; if ((S.locked || wait) && !d) b.classList.add('locked'); list.appendChild(b);
+      const shut = (S.locked && (!d || (t.replay && playsLeft(t)) || t.pool || t.casino)) || (wait && !d); b.onclick = () => { if (shut) { b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400); return; } openTask(t); }; if (shut) b.classList.add('locked'); list.appendChild(b);
     });
     w.appendChild(list);
     return;
+  }
+  if (lastDay()) {
+    const lc = ['scratch-start', 'scratch-gold', 'wheel-jack', 'wheel'].map(id => tasks.find(t => t.id === id)).filter(t => t && !t.draft && (!S.done[t.id] || playsLeft(t)));
+    if (lc.length) { const c = h(`<div class="card lastchance"><b>🍀 Last chance to win!</b><div class="small muted" style="margin:2px 0 10px">Bonus goes on the scratchcards and Wheel of Jack today only. Use them before midnight!</div><div class="lcrow">${lc.map(t => `<button data-id="${t.id}"><span>${ico(t.emoji)}</span><b>${esc(t.title)}</b><small>${!S.done[t.id] ? 'Not played yet' : t.replay.max ? `${playsLeft(t)} go${playsLeft(t) === 1 ? '' : 'es'} left` : 'Spin as much as you like'}</small></button>`).join('')}</div></div>`); c.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { buzz(10); openTask(lc.find(t => t.id === b.dataset.id)); }); w.appendChild(c); }
+    if (tasks.some(t => t.casino && !t.draft)) { const cz = h(`<button class="card casinonudge"><span style="font-size:30px">🎰</span><span style="flex:1;text-align:left"><b>Jack's Casino: last night to win big!</b><small class="muted" style="display:block">Feeling lucky? Bet up to £10 a go and grow your pot before midnight 🍀</small></span><span style="font-size:20px">›</span></button>`); cz.onclick = () => { buzz(10); cat = 'casino'; render(); scrollTo(0, 0); }; w.appendChild(cz); }
   }
   const pool = tasks.filter(t => !S.done[t.id] && !t.draft && !t.casino && !(window.SHOW_MODE && t.spicy) && !waiting(t));
   if (pool.length && !S.locked) { const sp = h(`<button class="surprise">🎲 Surprise me: pick a random challenge</button>`); sp.onclick = () => { buzz(10); openTask(pool[Math.floor(Math.random() * pool.length)]); }; w.appendChild(sp); }
@@ -105,6 +127,8 @@ function renderHome(w) {
 /* ---------- task sheet ---------- */
 function openTask(t) {
   if (window.JACK_MODE) return jackTaskInfo(t);
+  if (timeUp()) { buzz([30, 30]); return; }
+  if (S.locked && (!S.done[t.id] || (t.replay && playsLeft(t)) || t.pool || t.casino)) { buzz([30, 30]); return; }
   const sh = h(`<div class="sheet"><div class="wrap"><div class="sheethead"><button class="back" aria-label="Back">←</button><span class="pill">${CATS[t.cat] || ''}</span></div>
     <div class="taskhero"><div class="emwrap sc-${t.cat}"><span class="em">${ico(t.emoji)}</span></div><h2>${esc(t.title)}</h2>${t.intro ? `<p>${esc(t.intro)}</p>` : ''}${t.pref ? `<p class="prefnote">${esc(C.prefNote)}</p>` : ''}</div><div class="game"></div></div></div>`);
   document.body.appendChild(sh); document.body.style.overflow = 'hidden';
@@ -144,7 +168,7 @@ function replayFinish(t, lines, text, close) {
     <button class="btn ghost block" data-a="back" style="margin-top:8px">Back to the challenges</button></div></div>`);
   document.body.appendChild(m);
   m.querySelector('[data-a=back]').onclick = () => { m.remove(); close(); };
-  const ag = m.querySelector('[data-a=again]'); if (ag) ag.onclick = () => { m.remove(); close(); setTimeout(() => openTask(t), 60); };
+  const ag = m.querySelector('[data-a=again]'); if (ag && S.locked) ag.remove(); else if (ag) ag.onclick = () => { m.remove(); close(); setTimeout(() => openTask(t), 60); };
 }
 
 function complete(t, frac, detail, close) {
@@ -179,9 +203,11 @@ function complete(t, frac, detail, close) {
     <p class="muted" style="margin:0 0 6px">${esc(detail.msg || msg)}</p>
     ${t.noMoney ? `<p style="margin:0;font-weight:600">🎟️ Prizes go straight to your Coupons</p>` : frac > 0 ? `<div class="won">+${money(amt)}</div><p style="margin:0;font-weight:600">🍯 Your pot: ${money(earned())}</p>` : `<p style="margin:0" class="muted">This one was worth ${money(t.amount || 0)}.</p>`}
     ${gotPrize ? `<div class="coupon"><span class="small muted">🎁 PRIZE UNLOCKED</span><b>${esc(gotPrize)}</b><span class="small muted">Saved in your Coupons tab</span></div>` : ''}
-    <button class="btn block" style="margin-top:14px">${finaleOpen() && first ? 'Something big just unlocked…' : 'Back to the challenges'}</button></div></div>`);
+    ${t.replay && playsLeft(t) ? `<button class="btn block" data-again style="margin-top:14px">${t.type === 'wheel' ? 'Spin again 🎡' : 'Play again 🔁'}</button>` : ''}
+    <button class="btn ${t.replay && playsLeft(t) ? 'ghost ' : ''}block" data-back style="margin-top:${t.replay && playsLeft(t) ? 8 : 14}px">${finaleOpen() && first ? 'Something big just unlocked…' : 'Back to the challenges'}</button></div></div>`);
   document.body.appendChild(m);
-  m.querySelector('.btn').onclick = () => { m.remove(); if (finaleOpen() && first) tab = 'finale'; close(); };
+  m.querySelector('[data-back]').onclick = () => { m.remove(); if (finaleOpen() && first) tab = 'finale'; close(); };
+  const pa = m.querySelector('[data-again]'); if (pa && S.locked) pa.remove(); else if (pa) pa.onclick = () => { m.remove(); close(); setTimeout(() => openTask(t), 60); };
   if (frac < 1 && !t.pref && !detail.skipped && detail.wrong) {
     const ask = h(`<div class="askjack"><button class="btn ghost block sm">🤔 Think you were right? Ask Jack</button></div>`);
     m.querySelector('.card').insertBefore(ask, m.querySelector('.card > .btn'));
@@ -333,8 +359,9 @@ function renderFinale(w) {
     c.querySelector('[data-a=cash]').onclick = () => { if (!confirm(`Cash out with ${money(earned())} and start planning? You can still do the other ${left} challenges later to add more.`)) return; S.cashed = Date.now(); S.revealed = true; setTimeout(() => autoBackup('cashed out'), 50); S.locked = true; save(); discord(`💰 **${C.name}** cashed out early with ${doneCount()}/${scored().length} done: **${money(earned())}**`); render(); };
     return;
   }
-  const total = earned();
-  lockBanner(w); tripQuizCard(w);
+  const won = earned(), topUp = Math.max(0, +((S.plan || {}).topUp) || 0), total = won + topUp;
+  lockBanner(w); if (!S.revealed) tripQuizCard(w);
+  if (S.revealed && !(S.submitted && !S.editing)) { const pb = h(`<div class="potslim"><span>🍯</span><div style="flex:1;min-width:0"><b>${money(total)}</b><small>${topUp ? `${money(won)} won + ${money(topUp)} top-up` : 'your holiday pot'}</small></div><details class="earnmini"><summary>How?</summary></details></div>`); w.appendChild(pb); const dt = pb.querySelector('details'); dt.ontoggle = () => { if (dt.open && !dt._f) { dt._f = 1; const x = h('<div></div>'); earnBreakdown(x, won); const d2 = x.querySelector('details'); if (d2) { d2.open = true; pb.after(d2); dt.open = false; } } }; planner(w, total); return; }
   w.appendChild(h(`<div class="dayhead"><h2>${S.submitted ? 'Your trip 💚' : 'Time to plan 🎉'}</h2>${finaleOpen() ? '<p>Every single challenge done. Legend.</p>' : ''}</div>`));
   const rv = h(`<button class="rev ${S.revealed ? '' : 'sealed'}" style="padding:26px 20px"><span class="ic">🍯</span><div><b class="serif" style="font-size:20px">Your holiday pot</b><div class="small muted">Flights, stay and one big activity</div></div><span class="amt">${S.revealed ? money(total) : 'Tap to open'}</span></button>`);
   w.appendChild(rv);
@@ -343,7 +370,7 @@ function renderFinale(w) {
     return;
   }
   if (S.submitted && !S.editing) return boardingPass(w, total);
-  earnBreakdown(w, total);
+  earnBreakdown(w, won);
   planner(w, total);
 }
 

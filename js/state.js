@@ -25,6 +25,15 @@ const rawEarned = () => scored().reduce((a, t) => a + won(t), 0) + Math.min(BONU
 const OVER = () => (C.overCap ?? 100);   // casino profit can push her past the budget, up to this much (super rare: she'd need to finish nearly everything AND be ahead at the casino)
 const potLimit = () => C.cap + Math.max(0, Math.min(OVER(), (S.casino && S.casino.net) || 0));
 const earned = () => Math.max(0, Math.min(potLimit(), rawEarned()));   // casino wins and losses included
+const deadline = () => (C.cashoutAt ? Date.parse(C.cashoutAt) : 0);   // auto cash-out moment (Jack, 27 Nov)
+const timeUp = () => !window.SHOW_MODE && (!!(typeof S !== 'undefined' && S && S.autoCashed) || (!!deadline() && Date.now() >= deadline()));   // sticky: winding the phone clock back can't reopen it
+const leftTxt = ms => { const d = Math.floor(ms / 864e5), hr = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4); return d ? `${d} day${d === 1 ? '' : 's'} ${hr} hr${hr === 1 ? '' : 's'}` : hr ? `${hr} hr${hr === 1 ? '' : 's'} ${m} min` : `${Math.max(1, m)} min`; };
+function autoCashout() {
+  if (!timeUp() || window.JACK_MODE || S.autoCashed) return false;
+  S.autoCashed = Date.now(); if (!S.cashed) S.cashed = Date.now(); S.locked = true; save();
+  discord(`⏰ **${C.name}**'s time is up! Auto cash-out with ${doneCount()}/${scored().length} done: **${money(earned())}**`);
+  return true;
+}
 const POOL = () => (G && G.prizePool) || [];
 const pickPool = (filter = p => !p.lose && !p.again) => { const L = POOL().filter(p => !(window.SHOW_MODE && p.spicy)).filter(filter), w = L.map(p => p.rare ? 1 : 6), tot = w.reduce((x, y) => x + y, 0); let r = rnd(tot); for (let i = 0; i < L.length; i++) { if ((r -= w[i]) < 0) return L[i]; } return L[0]; };
 // give her a pool prize: coupons go to Coupons, £5 goes to the pot (until the £30 bonus cap). Returns text, or null = not a winner.
@@ -51,7 +60,9 @@ function checkCollect() {
 }
 const replayMax = t => t.replay ? (t.replay.max || Infinity) : 0;
 const playsUsed = t => S.done[t.id] ? (S.plays[t.id] || 1) : 0;
-const playsLeft = t => Math.max(0, replayMax(t) - playsUsed(t));
+const lastDay = () => !!deadline() && !timeUp() && !S.locked && deadline() - Date.now() < 864e5;   // the final 24 hours
+const LAST_EXTRA = 3;   // last-day bonus goes on the scratchcards and Wheel of Jack (prizes only)
+const playsLeft = t => Math.max(0, replayMax(t) + (lastDay() && t.replay && t.replay.max ? LAST_EXTRA : 0) - playsUsed(t));
 const potOpen = () => finaleOpen() || !!S.cashed;
 const potPct = () => scored().length ? doneCount() / scored().length : 0;  // progress by challenges, never reveals the cap
 

@@ -447,7 +447,7 @@ function gMatch3(t, g, done, ctx) {
         if (pz.jackpot) { const p1 = pickPool(q => !q.lose && !q.again && !q.forfeit), p2 = p1.money ? p1 : pickPool(q => !q.lose && !q.again && !q.forfeit); won.push(p1, p2); confetti(220); buzz([20, 40, 20, 40, 20]); msg.innerHTML = `<b>🌿🌿🌿 JACKPOT! DOUBLE WIN:</b><br>${[p1, p2].map(p => esc(p.money ? '£5 for your pot 💷' : p.prize || p.l)).join(' + ')}`; }
         else { won.push(pz); confetti(110); buzz([20, 40, 20]); msg.innerHTML = `<b>3 in a row! ${pz.forfeit || pz.money < 0 ? 'Uh oh…' : 'You win:'} ${esc(pz.money < 0 ? `−£${-pz.money} off your holiday pot 😬` : pz.money ? `£${pz.money} for your pot 💷` : pz.prize)}</b>`; } }
       else { buzz([30, 30, 30]); msg.textContent = 'No match this time…'; }
-      const b = h(`<button class="btn block" style="margin-top:10px">${k + 1 < plan.length ? 'Next card →' : 'See my winnings'}</button>`); g.querySelector('.after').appendChild(b); b.onclick = () => { k++; show(); }; };
+      const b = h(`<button class="btn block" style="margin-top:10px">${k + 1 < plan.length ? 'Next card →' : 'See my winnings'}</button>`); g.querySelector('.after').appendChild(b); b.onclick = () => { if (b.disabled) return; b.disabled = true; k++; show(); }; };
     const check = () => { const d = cx2.getImageData(0, 0, cv.width, cv.height).data; let cl = 0; for (let i = 3; i < d.length; i += 64) if (d[i] === 0) cl++; if (cl / (d.length / 64) > .55) reveal(); };
     const pt = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
     cv.addEventListener('pointerdown', e => { down = true; last = null; e.preventDefault(); });
@@ -460,7 +460,7 @@ function gMatch3(t, g, done, ctx) {
     if (ctx) { const lines = won.map(p => awardPool(p, t.title) || (p.money ? 'Not a winner (pot bonus maxed out)' : null)); save(); return ctx.finish(lines.filter(x => x && !/maxed/.test(x)), `${won.length} win${won.length === 1 ? '' : 's'}`); }
     const money_ = won.some(p => p.money);
     g.innerHTML = `<div class="card center"><div style="font-size:40px">🎉</div><h2 style="margin:6px 0">Your winnings</h2>${won.length ? won.map(p => `<div class="coupon" style="text-align:center"><b>${esc(p.money ? 'Cash for your holiday pot 💷' : p.prize || p.l)}</b></div>`).join('') : '<p class="muted">No luck this time!</p>'}<p class="small muted" style="margin:8px 0 0">${t.replay && t.replay.max ? `You've got ${t.replay.max - 1} more goes 🔁` : 'Come back and play again 🔁'}</p><button class="btn block" style="margin-top:10px">Bank it</button></div>`;
-    g.querySelector('.btn').onclick = () => { const got = won.filter(p => !p.money).map(p => awardPool(p, t.title)); save(); done(money_ ? 1 : 0, { text: `🎟️ Scratchcards: ${won.map(p => p.money ? 'cash' : p.prize || p.l).join(', ') || 'nothing'}`, msg: got.length ? `${got.length} coupon${got.length > 1 ? 's' : ''} saved in your Coupons tab 🎟️` : 'Come back and play again any time! 🔁' }); };
+    g.querySelector('.btn').onclick = e => { if (e.currentTarget.disabled) return; e.currentTarget.disabled = true; const got = won.filter(p => !p.money).map(p => awardPool(p, t.title)); won.filter(p => p.money).forEach(p => awardPool(p, t.title)); save(); done(t.noMoney || won.length ? 1 : 0, { text: `🎟️ Scratchcards: ${won.map(p => p.money ? 'cash' : p.prize || p.l).join(', ') || 'nothing'}`, msg: got.length ? `${got.length} coupon${got.length > 1 ? 's' : ''} saved in your Coupons tab 🎟️` : 'Come back and play again any time! 🔁' }); };
   };
   show();
 }
@@ -624,7 +624,7 @@ function gWheel(t, g, done, ctx) {
       const label = got || (s.money ? 'Not a winner (pot bonus maxed out)' : 'Not a winner ❌');
       if (got && !(s.money < 0)) { buzz([20, 40, 20]); confetti(80); } else buzz([30, 30, 30]);
       g.querySelector('.after').innerHTML = `<div class="coupon" style="text-align:center"><span class="small muted">THE WHEEL HAS SPOKEN</span><b style="font-size:20px">${esc(label)}</b></div><button class="btn block">${ctx ? 'Done' : 'Claim it'}</button>`; b.remove();
-      g.querySelector('.after .btn').onclick = () => ctx ? ctx.finish(got ? [got] : [], `${s.e || ''} ${s.l}`) : done(1, { text: `🎡 Wheel spin 1${replayMax(t) === Infinity ? '' : '/' + replayMax(t)}: **${s.l}**`, msg: got ? `You won: ${got}. ${replayMax(t) === Infinity ? 'Spin again whenever you like! 🔁' : `You've got ${replayMax(t) - 1} more spins! 🔁`}` : `Not a winner this time… but ${replayMax(t) === Infinity ? 'you can spin again whenever you like! 🔁' : `you've got ${replayMax(t) - 1} more spins! 🔁`}` });
+      g.querySelector('.after .btn').onclick = e => { if (e.currentTarget.disabled) return; e.currentTarget.disabled = true; return ctx ? ctx.finish(got ? [got] : [], `${s.e || ''} ${s.l}`) : done(1, { text: `🎡 Wheel spin 1${replayMax(t) === Infinity ? '' : '/' + replayMax(t)}: **${s.l}**`, msg: got ? `You won: ${got}. ${replayMax(t) === Infinity ? 'Spin again whenever you like! 🔁' : `You've got ${replayMax(t) - 1} more spins! 🔁`}` : `Not a winner this time… but ${replayMax(t) === Infinity ? 'you can spin again whenever you like! 🔁' : `you've got ${replayMax(t) - 1} more spins! 🔁`}` }); };
     }, 4700);
   };
 }
@@ -738,7 +738,7 @@ function gCasino(t, g, close) {
     a.querySelector('[data-a=more]').onclick = () => { area.innerHTML = ''; pick.style.display = ''; refresh(); scrollTo(0, 0); g.closest('.sheet')?.scrollTo(0, 0); };
   };
   pick.querySelector('[data-a=go]').onclick = () => {
-    if (!stake || stake > earned()) return;
+    if (inGo || !stake || stake > earned()) return;   // never start a second round on top of one in play
     casinoStart(t, stake); inGo = true; leave = null; pick.style.display = 'none'; area.innerHTML = ''; refresh(); buzz(10);
     CTYPES[t.type](t, area, stake, (payout, what, extra) => {
       if (!inGo) return; inGo = false;

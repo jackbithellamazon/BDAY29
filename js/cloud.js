@@ -117,7 +117,10 @@ function pill(txt, cls = '') { let p = document.getElementById('cloud-pill'); if
 async function pushSave() {
   if (saving || !pending) return;
   saving = true; const job = pending; pending = null;
-  try { const ts = await rpc('becki_save', { p_key: key, p_state: job.state, p_done: job.done, p_pot: job.pot }); lastCloudAt = Date.parse(ts) || Date.now(); pill('☁️ Saved'); }
+  try {
+    // Jack's say (veto / wildcard / note) is written by Jack's page straight into her save. Never let an older copy on her phone wipe it.
+    try { const c = await rpc('becki_load', { p_key: key }); const cj = c && c.state && c.state.plan && c.state.plan.jack, mj = job.state.plan && job.state.plan.jack; if (cj && (cj.at || 0) > ((mj && mj.at) || 0)) { (job.state.plan ||= {}).jack = cj; if (window.__S) (window.__S.plan ||= {}).jack = cj; } } catch {}
+    const ts = await rpc('becki_save', { p_key: key, p_state: job.state, p_done: job.done, p_pot: job.pot }); lastCloudAt = Date.parse(ts) || Date.now(); pill('☁️ Saved'); }
   catch (e) { pending = pending || job; pill('⚠️ Offline: will save when back', 'warn'); setTimeout(pushSave, 10000); }
   saving = false; if (pending) setTimeout(pushSave, 300);
 }
@@ -125,6 +128,8 @@ const shrinkData = f => new Promise(res => { if (!f || !/^image\//.test(f.type))
 
 window.CLOUD = {
   get role() { return role; },
+  // Jack's page: change ONLY plan.jack on top of her latest save (never pushes his possibly-stale copy of her progress)
+  async sendSay(J) { const c = await rpc('becki_load', { p_key: key }); const st = (c && c.state) || {}; (st.plan ||= {}).jack = J; st.savedAt = Date.now(); await rpc('becki_save', { p_key: key, p_state: st, p_done: c ? c.done : 0, p_pot: c ? c.pot : 0 }); },
   queueSave(S, done, pot) { pending = { state: JSON.parse(JSON.stringify(S)), done, pot }; clearTimeout(saveTimer); saveTimer = setTimeout(pushSave, 1200); },
   async notify(text, file) {
     try {
